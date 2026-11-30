@@ -3,7 +3,7 @@ import threading
 import time
 import math
 from dataclasses import dataclass
-import importlib
+import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -94,8 +94,13 @@ DETECTION_SUPPORT_PACKAGES = [
     "psutil>=5.9.0",
     "matplotlib>=3.7.0",
     "polars>=0.20.0",
-    "ultralytics-thop>=2.0.0",
 ]
+
+
+# Installed without dependencies: both require torch. pip ignores packages that
+# are already in a --target directory, so it would replace the CPU-only torch by
+# the one with several GB of CUDA libraries.
+NO_DEPS_PACKAGES = ["ultralytics-thop>=2.2.4", ULTRALYTICS_PACKAGE]
 
 
 def _app_data_dir() -> Path:
@@ -239,7 +244,7 @@ def ensure_detection_dependencies() -> None:
             _run_pip([*base_cmd, "torch>=2.2.0", "torchvision>=0.17.0"])
 
         _run_pip([*base_cmd, *DETECTION_SUPPORT_PACKAGES])
-        _run_pip([*base_cmd, "--no-deps", ULTRALYTICS_PACKAGE])
+        _run_pip([*base_cmd, "--no-deps", *NO_DEPS_PACKAGES])
         importlib.invalidate_caches()
         _add_detection_runtime_to_path()
 

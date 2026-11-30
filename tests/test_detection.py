@@ -1,10 +1,13 @@
 """Detection rules without a model: predict() returns prepared boxes."""
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 
+import detection_core
 from detection_core import DetectionCore, activity_hold_seconds
 
 NAMES = {0: "person", 2: "car"}
@@ -82,6 +85,26 @@ class ActivityTests(unittest.TestCase):
     def test_hold_is_longer_than_the_analysis_interval(self):
         self.assertEqual(activity_hold_seconds({}), 5.0)
         self.assertEqual(activity_hold_seconds({"analysis_fps_per_camera": 0.2}), 12.5)
+
+
+class InstallTests(unittest.TestCase):
+    def test_torch_is_only_installed_from_the_cpu_index(self):
+        commands = []
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(detection_core, "_has_detection_dependencies", side_effect=[False, False, True]), \
+                patch.object(detection_core, "detection_runtime_dir", return_value=Path(folder)), \
+                patch.object(detection_core, "_add_detection_runtime_to_path"), \
+                patch.object(detection_core.sys, "platform", "linux"), \
+                patch.object(detection_core, "_run_pip", side_effect=commands.append):
+            detection_core.ensure_detection_dependencies()
+        for command in commands:
+            text = " ".join(command)
+            if "ultralytics" in text:
+                self.assertIn("--no-deps", command)
+            elif "torch" in text:
+                self.assertIn("https://download.pytorch.org/whl/cpu", command)
+        self.assertEqual(sum("torch>=2.2.0" in command for command in commands), 1)
+        self.assertTrue(any("ultralytics-thop>=2.2.4" in command for command in commands))
 
 
 if __name__ == "__main__":

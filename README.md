@@ -785,6 +785,10 @@ without a release. Builds: [GitHub releases](https://github.com/jeamy/wildcam/re
   checks the tunnel.
 - Changed: the desktop app and the web service share the code for streams,
   detection and discovery.
+- Fixed: on Linux, installing the AI runtime also downloaded PyTorch with several GB
+  of CUDA libraries. It now takes about 1.5 GB instead of 5.8 GB. An existing
+  runtime stays as it is; delete its `detection-runtime` folder to install it again.
+  The container no longer keeps pip's download cache.
 - Fixed: stopping a stream right after starting it could have no effect.
 - Fixed: closing the PTZ control could drop a pending stop command.
 
