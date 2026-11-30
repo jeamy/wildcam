@@ -3,6 +3,15 @@
 `wildcam` is a PyQt6-based multi-camera viewer optimized for parallel RTSP streams (e.g. Reolink).
 It also shows Netvue cameras (e.g. Orb Mini) and V380/Macrovideo cameras (D57) over their local LAN protocols.
 
+> ### 🌐 New: WildCam now also runs in the browser
+>
+> Besides the desktop app there is now a **web version**: one Docker container
+> with live pictures, zoom, PTZ, recording, snapshots and AI detection, protected
+> by a sign-in. Start it with `./start_web.sh` and open <http://localhost:8099>.
+>
+> **[Quick start](#run-in-the-browser-docker)** ·
+> **[Documentation, also for public access over HTTPS](docs/web.md)**
+
 ## Features
 
 - **Multi-camera list + large preview** (select a camera on the left)
