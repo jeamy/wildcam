@@ -768,6 +768,8 @@ without a release. Builds: [GitHub releases](https://github.com/jeamy/wildcam/re
 
 #### 2026-11-30
 
+- Changed: a camera visible in the large view gets no second picture in the
+  camera list, however it was selected. In the browser this also saves data.
 - New: a blinking red frame around a camera while AI detection sees something, in
   the desktop app and in the browser.
 - **New: WildCam in the browser.** A Docker container on port 8099 with sign-in,

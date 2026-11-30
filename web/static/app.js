@@ -189,6 +189,7 @@ class Picture {
     this.half = half;
     this.fps = options.fps || 15;
     this.small = Boolean(options.small);
+    this.paused = false;
     this.crop = null;
     this.queue = Promise.resolve();
     this.canvas = el("canvas", { width: 16, height: 9 });
@@ -219,7 +220,7 @@ function sendViews() {
     if (!document.hidden) {
       for (const p of pictures.values()) {
         const width = Math.round(p.canvas.clientWidth * (window.devicePixelRatio || 1));
-        if (width > 0) {
+        if (width > 0 && !p.paused) {
           views.push({ id: p.id, camera: p.camera, half: p.half, crop: p.crop, fps: p.fps,
             width: p.small ? Math.min(width, 480) : width, quality: p.small ? "low" : quality });
         }
@@ -243,7 +244,7 @@ function onFrame(buffer, from) {
   picture.queue = picture.queue.then(async () => {
     try {
       const bitmap = await createImageBitmap(blob);
-      if (stateOf(picture.camera).connected) {
+      if (stateOf(picture.camera).connected && !picture.paused) {
         const { canvas } = picture;
         if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
           canvas.width = bitmap.width;
@@ -282,12 +283,26 @@ function renderList() {
   list.replaceChildren(...cameras.map(makeCard));
   list.scrollTop = scroll;
   for (const camera of cameras) updateStatus(camera.id);
+  updateThumbs();
+}
+
+// A camera visible in the large view gets no second picture in the list. Those
+// behind an expanded tile do.
+function updateThumbs() {
+  const large = new Set([...tiles.values()].map((tile) => tile.camera));
+  for (const [id, card] of cards) {
+    const paused = large.has(id);
+    if (paused && !card.picture.paused) card.picture.clear();
+    card.picture.paused = paused;
+    card.away.hidden = !paused;
+  }
   sendViews();
 }
 
 function makeCard(camera) {
   const { id } = camera;
   const picture = new Picture(id, "full", { fps: 2, small: true });
+  const away = el("span", { className: "away", hidden: true }, tr("camera.preview.shown_large"));
   const check = el("input", { type: "checkbox", checked: shown.includes(id), title: tr("web.show"),
     ariaLabel: `${camera.name}: ${tr("web.show")}`, onchange: () => setShown(id, check.checked) });
   const state = el("span", { className: "state" });
@@ -313,7 +328,7 @@ function makeCard(camera) {
   const node = el("div", { className: "card" },
     el("div", { className: "info" }, check, name, state),
     el("button", { type: "button", className: "thumb", title: camera.name, ariaLabel: camera.name,
-      onclick: () => select(id) }, picture.canvas),
+      onclick: () => select(id) }, picture.canvas, away),
     el("div", { className: "buttons" }, toggle, record, shot, ai, edit, remove));
   name.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/wildcam", String(id)));
   node.addEventListener("dragover", (event) => {
@@ -333,7 +348,7 @@ function makeCard(camera) {
     ids.splice(target, 0, moved);
     attempt(() => api("PUT", "/api/order", { ids }));
   });
-  cards.set(id, { node, picture, state, toggle, record, shot });
+  cards.set(id, { node, picture, away, state, toggle, record, shot });
   return node;
 }
 
@@ -457,7 +472,7 @@ function renderTiles() {
     tile.setPad(expanded === tile.key || (visible.length === 1 && tile.half === "full"));
     tile.update();
   }
-  sendViews();
+  updateThumbs();
 }
 
 class Tile {

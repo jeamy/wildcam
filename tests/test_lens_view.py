@@ -191,6 +191,45 @@ class LensIntegrationTests(unittest.TestCase):
         self.main._rebuild_multi_view_layout()
         self.app.processEvents()
 
+    def test_picture_is_drawn_either_in_the_list_or_large(self):
+        widgets = self.main.camera_widgets
+
+        def large():
+            return {cid for cid, widget in widgets.items() if widget.shown_large}
+
+        def has_picture(cid):
+            frame = np.full((200, 160, 3), 90, np.uint8)
+            self.main.update_camera_frame(frame, cid)
+            return not widgets[cid].video_label.pixmap().isNull()
+
+        for widget in widgets.values():
+            widget.set_stream_active(True)
+        self.assertTrue(has_picture(8))
+        self.main.select_camera(8)  # by click
+        self.assertEqual(large(), {8})
+        self.assertFalse(has_picture(8))
+        self.assertIn('große', widgets[8].video_label.text())
+        self.assertTrue(has_picture(9))
+        widgets[8].update_status(False, 'gone')
+        widgets[8].update_status(True, 'ok')
+        self.assertIn('große', widgets[8].video_label.text())
+        self.main.selected_camera_id = None
+        for cid in (7, 8, 9):  # by checkbox
+            widgets[cid].view_checkbox.setChecked(True)
+        self.assertEqual(large(), {7, 8, 9})
+        self.main._toggle_lens_view((7, 'upper'))  # covers the others
+        self.assertEqual(large(), {7})
+        self.assertTrue(has_picture(8))
+        self.main._toggle_lens_view((7, 'upper'))
+        self.assertEqual(large(), {7, 8, 9})
+        self.main._close_lens_view((7, 'upper'))  # the other lens is still there
+        self.assertEqual(large(), {7, 8, 9})
+        self.main._close_lens_view((7, 'lower'))
+        self.assertEqual(large(), {8, 9})
+        self.assertTrue(has_picture(7))
+        widgets[8].view_checkbox.setChecked(False)
+        self.assertTrue(has_picture(8))
+
     def alarm_styles(self):
         labels = [self.main.camera_widgets[7].video_label, self.main.camera_widgets[8].video_label,
                   self.main.lens_views[(7, 'upper')].label, self.main.lens_views[(7, 'lower')].label,

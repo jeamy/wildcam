@@ -2185,12 +2185,8 @@ class MainWindow(QMainWindow):
                 checked = cid in restore_ids
                 widget.view_checkbox.blockSignals(True)
                 widget.view_checkbox.setChecked(checked)
-                widget.is_selected_for_view = checked
                 widget.view_checkbox.blockSignals(False)
                 widget.set_selected(False)
-                if checked:
-                    widget.video_label.setPixmap(QPixmap())
-                    widget.video_label.setText(f"{widget.camera_name}\n{tr('camera.preview.waiting')}")
             self._rebuild_multi_view_layout()
             QTimer.singleShot(300, self._start_restored_preview_streams)
             return
@@ -2357,7 +2353,6 @@ class MainWindow(QMainWindow):
         if widget is not None:
             widget.view_checkbox.blockSignals(True)
             widget.view_checkbox.setChecked(selected)
-            widget.is_selected_for_view = selected
             widget.view_checkbox.blockSignals(False)
         if selected:
             self.hidden_lens_views.difference_update({(camera_id, 'upper'), (camera_id, 'lower')})
@@ -2527,12 +2522,24 @@ class MainWindow(QMainWindow):
 
         self._update_big_preview_selection_state()
         self._apply_detection_visual_state()
+        self._update_shown_large()
         self._update_ptz_pad()
 
         for camera_id in selected_ids:
             widget = self.camera_widgets.get(camera_id)
             if widget is not None and widget.last_frame is not None:
                 self._update_multi_view_frame(widget.last_frame, camera_id)
+
+    def _update_shown_large(self):
+        """Cameras visible in the large view get no second picture in the list.
+        Those behind an expanded tile do."""
+        shown = set(self.multi_view_labels)
+        shown.update(camera_id for (camera_id, _half), view in self.lens_views.items() if not view.isHidden())
+        for camera_id, widget in self.camera_widgets.items():
+            try:
+                widget.set_shown_large(camera_id in shown)
+            except RuntimeError:
+                continue
 
     def _rebuild_split_grid(self, selected_ids):
         entries = []
@@ -2578,6 +2585,7 @@ class MainWindow(QMainWindow):
             row.addWidget(QWidget(), 1)
         self._update_big_preview_selection_state()
         self._apply_detection_visual_state()
+        self._update_shown_large()
         self._update_ptz_pad()
         for camera_id in selected_ids:
             self._refresh_big_preview_from_last_frame(camera_id)
@@ -2640,7 +2648,6 @@ class MainWindow(QMainWindow):
         if widget and widget.view_checkbox:
             widget.view_checkbox.blockSignals(True)
             widget.view_checkbox.setChecked(False)
-            widget.is_selected_for_view = False
             widget.view_checkbox.blockSignals(False)
         
         # Clear close button reference

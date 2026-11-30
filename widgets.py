@@ -182,7 +182,7 @@ class CameraWidget(QWidget):
         self._drag_start_pos = None
         self._video_drag_start_pos = None
         self._video_dragging = False
-        self.is_selected_for_view = False
+        self.shown_large = False  # visible in the large view: no picture here
         self.detection_active = False
         self.alarm = None
         self.proxy_status = None
@@ -394,7 +394,7 @@ class CameraWidget(QWidget):
     def update_frame(self, frame):
         """Frame aktualisieren mit FPS-Berechnung"""
         self.last_frame = frame
-        if self.is_selected_for_view:
+        if self.shown_large:
             return
 
         # FPS berechnen
@@ -444,6 +444,7 @@ class CameraWidget(QWidget):
         """Status aktualisieren"""
         if connected:
             self._set_info(f"{self.camera_name} - {message}", "green")
+            self._show_large_hint()
             self.record_btn.setEnabled(True)
             return
         self.record_btn.setEnabled(False)
@@ -485,6 +486,21 @@ class CameraWidget(QWidget):
         self.stream_btn.blockSignals(False)
         if not active:
             self.video_label.setText(f"{self.camera_name}\n{tr('camera.preview.click_to_start')}")
+        self._show_large_hint()
+
+    def set_shown_large(self, shown: bool):
+        """The picture is drawn either here or in the large view."""
+        if shown == self.shown_large:
+            return
+        self.shown_large = shown
+        if shown:
+            self._show_large_hint()
+        elif self.stream_active:  # until the next frame
+            self.video_label.setText(f"{self.camera_name}\n{tr('camera.preview.waiting')}")
+
+    def _show_large_hint(self):
+        if self.shown_large and self.stream_active:
+            self.video_label.setText(f"{self.camera_name}\n{tr('camera.preview.shown_large')}")
 
     def retranslate_ui(self):
         self.record_btn.setToolTip(tr("camera.tooltip.record"))
@@ -496,16 +512,13 @@ class CameraWidget(QWidget):
         if not self.stream_active:
             self._show_idle_status()
             self.video_label.setText(f"{self.camera_name}\n{tr('camera.preview.click_to_start')}")
+        self._show_large_hint()
 
     def _request_snapshot(self):
         self.snapshot_requested.emit(self.camera_id)
 
     def _on_checkbox_changed(self, state):
-        self.is_selected_for_view = (state == Qt.CheckState.Checked.value)
-        if self.is_selected_for_view:
-            self.video_label.setPixmap(QPixmap())
-            self.video_label.setText(f"{self.camera_name}\n{tr('camera.preview.waiting')}")
-        self.selection_changed.emit(self.camera_id, self.is_selected_for_view)
+        self.selection_changed.emit(self.camera_id, state == Qt.CheckState.Checked.value)
     
     def set_selected(self, selected):
         self.is_selected = bool(selected)

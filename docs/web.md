@@ -71,6 +71,8 @@ password can be read on the way: use it only in a trusted network.
 - The next picture is only sent after the browser has shown earlier ones. On a
   slow line the frame rate drops, the delay does not grow. *Image quality* also
   reduces the amount of data.
+- A camera visible in the large view is not sent a second time for the list. A
+  camera behind an expanded tile gets its small picture in the list again.
 - Zooming cuts the region out of the full-resolution picture on the server.
 - **A stream runs while it is needed:** a visible page has started it, it is
   being recorded, or AI detection is on. Otherwise it stops after 30 seconds, so
