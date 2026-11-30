@@ -312,6 +312,13 @@ the per-camera/per-class `cooldown_seconds` has elapsed, and the camera-wide
 - starts an AVI event clip in `~/Videos/Reolink/events`
 - sends an email with the image attached if `email.enabled` is `true`
 
+While something is detected, a **blinking red frame** replaces the normal frame
+around the camera, in the list and in the preview. It follows the same rules
+(`stable_frames`, motion of vehicles) but not the two waiting times, so it goes on
+blinking between two events. It ends 5 seconds after the last detection, or later
+if `analysis_fps_per_camera` is below 0.5. This is object detection: people
+and animals count even when they stand still, other movement does not.
+
 `event_clip_seconds` controls the total event video length and is capped at
 180 seconds. `pre_event_seconds` is included in that total length.
 
@@ -761,6 +768,8 @@ without a release. Builds: [GitHub releases](https://github.com/jeamy/wildcam/re
 
 #### 2026-11-30
 
+- New: a blinking red frame around a camera while AI detection sees something, in
+  the desktop app and in the browser.
 - **New: WildCam in the browser.** A Docker container on port 8099 with sign-in,
   live pictures, zoom, PTZ, recording, snapshots, file downloads, AI detection
   with email alerts, discovery and settings, in German and English

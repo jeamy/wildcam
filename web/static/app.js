@@ -352,6 +352,7 @@ function updateStatus(id) {
   card.shot.disabled = !s.connected;
   card.node.classList.toggle("selected", displayed().includes(id));
   card.node.classList.toggle("detecting", camera.detection_enabled);
+  card.node.classList.toggle("alarm", Boolean(s.connected && s.alarm));
   if (!s.connected) card.picture.clear();
   for (const tile of tiles.values()) if (tile.camera === id) tile.update();
   updateToolbar();
@@ -501,6 +502,7 @@ class Tile {
     const lens = this.half === "full" ? "" : ` · ${tr(`web.${this.half}`)}`;
     this.title.textContent = (s.recording ? "🔴 REC " : "") + camera.name + lens;
     this.node.classList.toggle("detecting", camera.detection_enabled);
+    this.node.classList.toggle("alarm", Boolean(s.connected && s.alarm));
     if (!s.connected) {
       this.picture.clear();
       this.setCrop(null);

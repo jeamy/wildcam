@@ -4,6 +4,7 @@ from detection_core import (  # noqa: F401 - re-exported for the desktop app
     DEFAULT_DETECTION_CONFIG,
     DetectionCore,
     DetectionResult,
+    activity_hold_seconds,
     default_model_dir,
     prepare_model_path,
 )
@@ -11,6 +12,7 @@ from detection_core import (  # noqa: F401 - re-exported for the desktop app
 
 class DetectionWorker(QThread, DetectionCore):
     detected = pyqtSignal(object)
+    activity = pyqtSignal(int)
     status = pyqtSignal(str)
 
     def __init__(self, config: dict | None = None, parent=None):
@@ -22,6 +24,9 @@ class DetectionWorker(QThread, DetectionCore):
 
     def _emit_detected(self, result):
         self.detected.emit(result)
+
+    def _emit_activity(self, camera_id):
+        self.activity.emit(camera_id)
 
     def _emit_status(self, message):
         self.status.emit(message)

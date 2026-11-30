@@ -289,6 +289,48 @@ class ManagerTests(ServiceCase):
         self.assertIn(1, self.manager.threads)
         self.assertTrue(json.loads((self.data / "camera_config.json").read_text())["cameras"][0]["detection_enabled"])
 
+    async def test_alarm_while_something_is_detected(self):
+        manager = self.manager
+        manager.set_detection(1, True)
+        thread = manager.threads[1]
+
+        def alarm():
+            return manager.status_message(1)["alarm"]
+
+        def statuses():
+            return sum('"status"' in message for message in self.client.messages)
+
+        manager._on_activity(manager.detection, 1)  # not connected yet
+        self.assertFalse(alarm())
+        manager._on_status(thread, True, "ok")
+        manager._on_activity(object(), 1)  # an old worker
+        self.assertFalse(alarm())
+        before = statuses()
+        manager._on_activity(manager.detection, 1)
+        manager._on_activity(manager.detection, 1)
+        self.assertTrue(alarm())
+        self.assertEqual(statuses(), before + 1)  # only changes are sent
+        manager._expire_alarms(time.monotonic())
+        self.assertTrue(alarm())
+        manager._expire_alarms(time.monotonic() + 60)
+        self.assertFalse(alarm())
+        self.assertEqual(statuses(), before + 2)
+        manager._on_activity(manager.detection, 1)
+        manager._on_status(thread, False, "lost")
+        self.assertFalse(alarm())
+        manager._on_status(thread, True, "ok")
+        manager._on_activity(manager.detection, 1)
+        manager.set_detection(1, False)
+        self.assertFalse(alarm())
+
+    async def test_detection_thread_reports_activity(self):
+        from web.workers import DetectionThread
+        seen = []
+        worker = DetectionThread({}, on_detected=None, on_status=None,
+                                 on_activity=lambda *args: seen.append(args))
+        worker._emit_activity(1)
+        self.assertEqual(seen, [(worker, 1)])
+
     async def test_a_stream_that_gave_up_waits_for_a_new_start(self):
         self.watch(1)
         thread = self.manager.threads[1]

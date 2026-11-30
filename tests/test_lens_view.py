@@ -191,6 +191,54 @@ class LensIntegrationTests(unittest.TestCase):
         self.main._rebuild_multi_view_layout()
         self.app.processEvents()
 
+    def alarm_styles(self):
+        labels = [self.main.camera_widgets[7].video_label, self.main.camera_widgets[8].video_label,
+                  self.main.lens_views[(7, 'upper')].label, self.main.lens_views[(7, 'lower')].label,
+                  self.main.multi_view_labels[8]]
+        return [label.styleSheet().split(';')[0] for label in labels]
+
+    def test_red_frame_blinks_instead_of_the_blue_one(self):
+        self.main.detection_worker = MagicMock()
+        for camera in self.main.cameras[:2]:
+            camera['detection_enabled'] = True
+        self.select([7, 8])
+        blue, red, off = ('border: 2px solid #2196f3', 'border: 4px solid #f44336', 'border: 4px solid black')
+        self.assertEqual(self.alarm_styles(), [blue] * 5)
+        with patch('main_window.time.monotonic') as clock:
+            clock.return_value = 100.0
+            self.main._on_detection_activity(7)
+            self.assertTrue(self.main._alarm_timer.isActive())
+            self.assertEqual(self.alarm_styles(), [red, blue, red, red, blue])
+            self.main._blink_alarms()
+            self.assertEqual(self.alarm_styles(), [off, blue, off, off, blue])
+            self.main._rebuild_multi_view_layout()
+            self.main._blink_alarms()
+            self.assertEqual(self.alarm_styles(), [red, blue, red, red, blue])
+            clock.return_value = 104.0
+            self.main._on_detection_activity(7)  # prolongs it
+            clock.return_value = 108.0
+            self.main._blink_alarms()
+            self.assertEqual(self.alarm_styles(), [off, blue, off, off, blue])
+            clock.return_value = 109.0
+            self.main._blink_alarms()
+        self.assertEqual(self.alarm_styles(), [blue] * 5)
+        self.assertFalse(self.main._alarm_timer.isActive())
+
+    def test_alarm_ends_with_the_stream_or_detection(self):
+        self.main.detection_worker = MagicMock()
+        self.main._on_detection_activity(8)  # detection is off
+        self.assertEqual(self.main._alarm_until, {})
+        self.main.cameras[1]['detection_enabled'] = True
+        self.main._on_detection_activity(8)
+        self.main.update_camera_status(False, 8, 'gone')
+        self.assertEqual(self.main._alarm_until, {})
+        self.main._on_detection_activity(8)
+        self.main.toggle_camera_detection(8, False)
+        self.assertEqual(self.main._alarm_until, {})
+        self.assertFalse(self.main._alarm_timer.isActive())
+        self.main._on_detection_activity(8)  # a late report
+        self.assertEqual(self.main._alarm_until, {})
+
     def test_two_embedded_tiles_one_thread_and_shared_frame(self):
         self.select([7])
         del self.main.camera_threads[7]

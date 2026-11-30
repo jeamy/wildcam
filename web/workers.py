@@ -27,10 +27,11 @@ class StreamThread(threading.Thread, CameraStreamCore):
 
 
 class DetectionThread(threading.Thread, DetectionCore):
-    def __init__(self, config: dict, *, on_detected, on_status):
+    def __init__(self, config: dict, *, on_detected, on_activity, on_status):
         threading.Thread.__init__(self, name="detection", daemon=True)
         self._init_detection(config)
         self._on_detected = on_detected
+        self._on_activity = on_activity
         self._on_status = on_status
 
     def run(self):
@@ -38,6 +39,9 @@ class DetectionThread(threading.Thread, DetectionCore):
 
     def _emit_detected(self, result):
         self._on_detected(self, result)
+
+    def _emit_activity(self, camera_id):
+        self._on_activity(self, camera_id)
 
     def _emit_status(self, message):
         self._on_status(self, message)

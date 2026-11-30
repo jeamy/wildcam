@@ -45,7 +45,13 @@ from camera_utils import (
 )
 from camera_entries import discovered_camera_entry, event_clip_timing, is_battery_entry, manual_camera_entry
 from config import CONFIG_PATH, DEFAULT_RECORDING_PATH, config_payload, load_config_data, save_config_data, snapshot_path_for
-from detection import DEFAULT_DETECTION_CONFIG, DetectionWorker, default_model_dir, prepare_model_path
+from detection import (
+    DEFAULT_DETECTION_CONFIG,
+    DetectionWorker,
+    activity_hold_seconds,
+    default_model_dir,
+    prepare_model_path,
+)
 from dialogs import CameraDiscoveryDialog, CameraEditDialog
 from i18n import set_language, tr
 from lens_view import LensView, has_split_lenses
@@ -57,7 +63,16 @@ from ptz import PtzController, backend_for_camera, camera_has_ptz, detect_ptz, n
 from stream import CameraThread
 from sysstats import NetworkMonitor, format_bytes, process_memory_bytes
 from ui_resources import load_svg_icon
-from widgets import CameraListContainer, CameraWidget, PreviewLabel, PtzPad, letterbox_rgb, rgb_to_pixmap, zoom_crop
+from widgets import (
+    CameraListContainer,
+    CameraWidget,
+    PreviewLabel,
+    PtzPad,
+    letterbox_rgb,
+    rgb_to_pixmap,
+    video_border_style,
+    zoom_crop,
+)
 
 try:
     import sip  # type: ignore
@@ -76,6 +91,7 @@ class MainWindow(QMainWindow):
     ptz_detected = pyqtSignal(int, str, object)  # camera_id, url at detection time, result dict
     ptz_error = pyqtSignal(str)
     PROXY_STATUS_INTERVAL_MS = 60_000
+    ALARM_BLINK_MS = 500
 
     def __init__(self):
         super().__init__()
@@ -96,6 +112,12 @@ class MainWindow(QMainWindow):
         self.detection_config = dict(DEFAULT_DETECTION_CONFIG)
         self.email_config = dict(DEFAULT_EMAIL_CONFIG)
         self.detection_worker = None
+        # Cameras with a blinking red frame and when it ends (time.monotonic())
+        self._alarm_until = {}
+        self._alarm_phase = True
+        self._alarm_timer = QTimer(self)
+        self._alarm_timer.setInterval(self.ALARM_BLINK_MS)
+        self._alarm_timer.timeout.connect(self._blink_alarms)
         self._model_retry_delays = [30, 120, 300]
         self._model_retry_attempt = 0
         self._model_retry_scheduled = False
@@ -756,14 +778,64 @@ class MainWindow(QMainWindow):
 
     def _preview_label_style(self, camera_id=None):
         border_color = "#2196f3" if camera_id is not None and self._camera_detection_enabled(camera_id) else "#555"
-        return f"border: 2px solid {border_color}; background-color: black;"
+        return video_border_style(border_color, self._alarm_state(camera_id))
+
+    def _alarm_state(self, camera_id) -> bool | None:
+        if camera_id not in self._alarm_until or not self._camera_detection_enabled(camera_id):
+            return None
+        return self._alarm_phase
+
+    def _on_detection_activity(self, camera_id: int):
+        if (not self._detection_worker_is_running() or not self._camera_detection_enabled(camera_id)
+                or not self._stream_running(camera_id)):
+            return
+        new = camera_id not in self._alarm_until
+        self._alarm_until[camera_id] = time.monotonic() + activity_hold_seconds(self.detection_config)
+        if new:
+            if not self._alarm_timer.isActive():
+                self._alarm_phase = True
+                self._alarm_timer.start()
+            self._apply_frames()
+
+    def _blink_alarms(self):
+        now = time.monotonic()
+        for camera_id, until in list(self._alarm_until.items()):
+            if now >= until:
+                del self._alarm_until[camera_id]
+        self._alarm_phase = not self._alarm_phase
+        if not self._alarm_until:
+            self._alarm_timer.stop()
+        self._apply_frames()
+
+    def _clear_alarm(self, camera_id=None):
+        if camera_id is None:
+            self._alarm_until.clear()
+        elif self._alarm_until.pop(camera_id, None) is None:
+            return
+        if not self._alarm_until:
+            self._alarm_timer.stop()
+        self._apply_frames()
 
     def _apply_detection_visual_state(self):
-        for (camera_id, _half), view in self.lens_views.items():
-            view.label.setStyleSheet(self._preview_label_style(camera_id))
         for widget in self.camera_widgets.values():
             try:
                 widget.set_detection_active(self._camera_detection_enabled(widget.camera_id))
+            except RuntimeError:
+                continue
+        self._apply_frames()
+
+    def _apply_frames(self):
+        """Frames of all pictures; called twice a second while a frame blinks."""
+        def apply(label, camera_id):
+            style = self._preview_label_style(camera_id)
+            if label.styleSheet() != style:
+                label.setStyleSheet(style)
+
+        for (camera_id, _half), view in self.lens_views.items():
+            apply(view.label, camera_id)
+        for widget in self.camera_widgets.values():
+            try:
+                widget.set_alarm(self._alarm_state(widget.camera_id))
             except RuntimeError:
                 continue
         labels = []
@@ -778,7 +850,7 @@ class MainWindow(QMainWindow):
                 camera_id = getattr(label, "camera_id", None)
                 if camera_id is None:
                     camera_id = self._get_active_big_preview_camera_id()
-                label.setStyleSheet(self._preview_label_style(camera_id))
+                apply(label, camera_id)
             except RuntimeError:
                 pass
 
@@ -1625,6 +1697,8 @@ class MainWindow(QMainWindow):
     def update_camera_status(self, connected, camera_id, message):
         """Status einer Kamera aktualisieren"""
         self._set_lens_status(camera_id, connected, message)
+        if not connected:
+            self._clear_alarm(camera_id)
         widget = self.camera_widgets.get(camera_id)
         if widget is not None:
             try:
@@ -1757,6 +1831,8 @@ class MainWindow(QMainWindow):
         if camera is None:
             return
         camera["detection_enabled"] = bool(enabled)
+        if not enabled:
+            self._clear_alarm(camera_id)
         self._apply_prebuffer(camera_id)
         widget = self.camera_widgets.get(camera_id)
         if widget is not None:
@@ -1778,6 +1854,7 @@ class MainWindow(QMainWindow):
             return
         self.detection_worker = DetectionWorker(self._runtime_detection_config(), self)
         self.detection_worker.detected.connect(self.handle_detection_event)
+        self.detection_worker.activity.connect(self._on_detection_activity)
         self.detection_worker.status.connect(self._on_detection_status)
         self.detection_worker.start()
 
@@ -1786,6 +1863,7 @@ class MainWindow(QMainWindow):
         self.detection_worker = None
         if worker is not None:
             worker.stop(timeout_ms=3000)
+        self._clear_alarm()
         self._apply_detection_visual_state()
         self.save_config()
         self.statusBar().showMessage(tr("status.detection_stopped"))

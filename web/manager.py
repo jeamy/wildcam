@@ -37,6 +37,7 @@ from camera_utils import (
 from config import load_config_data
 from detection_core import (
     DEFAULT_DETECTION_CONFIG,
+    activity_hold_seconds,
     KNOWN_YOLO_WEIGHTS,
     default_model_dir,
     prepare_model_path,
@@ -189,6 +190,7 @@ class Manager:
         self.detection: DetectionThread | None = None
         self.detection_attempt = 0
         self.detection_retry_at = 0.0
+        self.alarms: dict[int, float] = {}  # cameras with a blinking frame, and until when
         self.ptz_controllers: dict[int, PtzController] = {}
         self.discovery: DiscoveryThread | None = None
         self.discovery_auth = ("", "")
@@ -270,6 +272,7 @@ class Manager:
                 self._ticks += 1
                 now = time.monotonic()
                 self.reconcile()
+                self._expire_alarms(now)
                 for client in self.clients:
                     if client.ptz_camera is not None and now > client.ptz_deadline:
                         self.ptz_stop(client)
@@ -307,6 +310,7 @@ class Manager:
                 "connected": bool(state.get("connected")) and thread is not None,
                 "message": state.get("message", ""),
                 "recording": bool(thread and thread.recording),
+                "alarm": cid in self.alarms,
                 "proxy": self.proxy_status.get(cid, "")}
 
     def broadcast_status(self, cid: int):
@@ -528,6 +532,7 @@ class Manager:
         self.status[thread.camera_id] = {"connected": connected, "message": message}
         if not connected:
             thread.latest = None
+            self.alarms.pop(thread.camera_id, None)
         self.broadcast_status(thread.camera_id)
 
     def stop_stream(self, cid: int):
@@ -641,6 +646,7 @@ class Manager:
         if needed and worker is None and now >= self.detection_retry_at:
             self.detection = DetectionThread(dict(self.config["detection"]),
                                              on_detected=self._detected_from_thread,
+                                             on_activity=self._activity_from_thread,
                                              on_status=self._detection_status_from_thread)
             self.detection.start()
         elif not needed and worker is not None:
@@ -670,6 +676,26 @@ class Manager:
                        confidence=f"{event.confidence:.2f}"))
         self.run_job(self._save_event, event, self.threads.get(event.camera_id),
                      dict(self.config["detection"]), dict(self.config["email"]))
+
+    def _activity_from_thread(self, worker, cid):
+        self._post(self._on_activity, worker, cid)
+
+    def _on_activity(self, worker, cid):
+        thread = self.threads.get(cid)
+        if (worker is not self.detection or thread is None or thread._stop_requested or not thread.detect
+                or not self.status.get(cid, {}).get("connected")):
+            return
+        new = cid not in self.alarms
+        self.alarms[cid] = time.monotonic() + activity_hold_seconds(self.config["detection"])
+        if new:
+            self.broadcast_status(cid)
+
+    def _expire_alarms(self, now: float):
+        for cid, until in list(self.alarms.items()):
+            thread = self.threads.get(cid)
+            if now >= until or thread is None or thread._stop_requested:
+                del self.alarms[cid]
+                self.broadcast_status(cid)
 
     def _save_event(self, event, thread, detection: dict, email: dict):
         """Snapshot, clip and mail; runs in a job thread."""
@@ -711,6 +737,8 @@ class Manager:
         if thread:
             thread.detect = enabled
             thread.set_prebuffer_seconds(self._prebuffer(camera))
+        if not enabled and self.alarms.pop(cid, None) is not None:
+            self.broadcast_status(cid)
         self.reconcile()
         self.broadcast_cameras()
 

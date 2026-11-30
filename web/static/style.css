@@ -46,6 +46,17 @@ main { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px; }
 #tiles { flex: 1; min-width: 0; display: grid; gap: 6px; grid-auto-rows: minmax(0, 1fr); }
 .tile { position: relative; background: #000; border-radius: 4px; overflow: hidden; min-height: 0; min-width: 0; }
 .tile.detecting { outline: 2px solid var(--green); outline-offset: -2px; }
+/* Something is detected: a blinking red frame replaces the others. It lies above
+   the picture and takes no clicks. */
+.card.alarm { border-color: transparent; }
+.card.alarm .thumb { position: relative; }
+.card.alarm .thumb, .tile.alarm { outline: none; }
+.card.alarm .thumb::after, .tile.alarm::after { content: ""; position: absolute; inset: 0; z-index: 4;
+  border: 4px solid #f44336; border-radius: inherit; pointer-events: none; animation: alarm 1s steps(1) infinite; }
+@keyframes alarm { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .card.alarm .thumb::after, .tile.alarm::after { animation: none; }
+}
 .tile canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: crosshair; }
 .tile canvas.zoomed { touch-action: none; }
 .tile .bar { position: absolute; z-index: 2; top: 4px; left: 4px; right: 4px; display: flex; gap: 3px; pointer-events: none; }

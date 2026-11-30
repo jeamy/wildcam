@@ -79,6 +79,9 @@ password can be read on the way: use it only in a trusted network.
   somebody starts it again or the service restarts.
 - **AI detection keeps the stream open all the time**, also after a restart of
   the container. The page asks first for battery cameras.
+- A camera gets a **blinking red frame** while AI detection sees something (see
+  [Object Detection](../README.md#object-detection)). It stays steady if the
+  system asks for reduced motion.
 - PTZ stops when the button is released, the page closes, or no sign of life
   arrives for 1.5 seconds.
 - Below 2 GB of free disk space nothing is recorded.

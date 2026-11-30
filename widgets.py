@@ -155,6 +155,13 @@ PROXY_STATUS_COLORS = {
 }
 
 
+def video_border_style(color: str, alarm: bool | None = None) -> str:
+    """Frame around a picture. alarm is None without an alarm, otherwise the
+    phase of the blinking red frame, which replaces the normal one."""
+    border = f"2px solid {color}" if alarm is None else f"4px solid {'#f44336' if alarm else 'black'}"
+    return f"border: {border}; background-color: black;"
+
+
 class CameraWidget(QWidget):
     """Widget für einzelne Kamera-Anzeige"""
     clicked = pyqtSignal(int)
@@ -177,6 +184,7 @@ class CameraWidget(QWidget):
         self._video_dragging = False
         self.is_selected_for_view = False
         self.detection_active = False
+        self.alarm = None
         self.proxy_status = None
         
         layout = QVBoxLayout()
@@ -514,6 +522,11 @@ class CameraWidget(QWidget):
             self.detection_btn.setStyleSheet("")
         self._apply_video_border_style()
 
+    def set_alarm(self, alarm: bool | None):
+        if alarm != self.alarm:
+            self.alarm = alarm
+            self._apply_video_border_style()
+
     def _apply_video_border_style(self):
         if self.detection_active:
             border_color = "#2196f3"
@@ -521,7 +534,7 @@ class CameraWidget(QWidget):
             border_color = "#4CAF50"
         else:
             border_color = "#ff9800" if self.is_battery else "#555"
-        self.video_label.setStyleSheet(f"border: 2px solid {border_color}; background-color: black;")
+        self.video_label.setStyleSheet(video_border_style(border_color, self.alarm))
 
 
 class PreviewLabel(QLabel):

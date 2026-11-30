@@ -341,12 +341,25 @@ class DetectionResult:
     timestamp: float
 
 
+def activity_hold_seconds(config: dict) -> float:
+    """How long a camera counts as active after the last report. Long enough
+    that the alarm frame does not go out between two analysed pictures."""
+    return max(5.0, 2.5 / max(0.1, float(config.get("analysis_fps_per_camera", 3.0))))
+
+
 class DetectionCore:
     """Mixin with the analysis loop. The host class is a thread: it calls
     ``_init_detection()`` and ``_run_detection()`` and provides
-    ``_emit_detected()`` and ``_emit_status()``."""
+    ``_emit_detected()``, ``_emit_activity()`` and ``_emit_status()``.
+
+    ``_emit_detected()`` reports an event (snapshot, clip, mail) and is limited by
+    the cooldowns. ``_emit_activity()`` is not: it comes with every analysed
+    picture as long as something is detected, for the alarm frame."""
 
     def _emit_detected(self, result: DetectionResult):
+        raise NotImplementedError
+
+    def _emit_activity(self, camera_id: int):
         raise NotImplementedError
 
     def _emit_status(self, message: str):
@@ -366,6 +379,9 @@ class DetectionCore:
         self._last_event: dict[tuple[int, str], float] = {}
         self._last_camera_event: dict[int, float] = {}
         self._last_motion_box: dict[tuple[int, str], tuple[float, float]] = {}
+        # Like the two above, but for _emit_activity(): the cooldowns reset those.
+        self._activity_hits: dict[tuple[int, str], int] = {}
+        self._activity_box: dict[tuple[int, str], tuple[float, float]] = {}
         self._model = None
         self._names: dict[int, str] = {}
         self._device = "cpu"
@@ -443,6 +459,7 @@ class DetectionCore:
                 if now - frame_time > 2.0:
                     self._latest_frames.pop(camera_id, None)
                     self._last_analyzed.pop(camera_id, None)
+                    self._forget_activity(camera_id)
             candidates = sorted(
                 self._latest_frames.items(),
                 key=lambda item: self._last_analyzed.get(item[0], 0.0),
@@ -488,6 +505,9 @@ class DetectionCore:
                 if label not in best_by_label or confidence > best_by_label[label]["confidence"]:
                     best_by_label[label] = item
 
+        if self._track_activity(camera_id, best_by_label):
+            self._emit_activity(camera_id)
+
         if not detections:
             self._decay_stable_hits(camera_id)
             return
@@ -524,6 +544,7 @@ class DetectionCore:
         self._last_camera_event[camera_id] = now
         self._reset_other_stable_hits(camera_id, label)
         annotated = self._annotate(frame, detections)
+        self._emit_activity(camera_id)  # an event always shows the alarm frame
         self._emit_detected(
             DetectionResult(
                 camera_id=camera_id,
@@ -535,6 +556,32 @@ class DetectionCore:
                 timestamp=time.time(),
             )
         )
+
+    def _track_activity(self, camera_id: int, best_by_label: dict[str, dict[str, Any]]) -> bool:
+        """True while something is detected by the same rules as for an event
+        (stable frames, motion of vehicles), but without the cooldowns."""
+        stable_frames = max(1, int(self.config.get("stable_frames", 2)))
+        motion_required = set(self.config.get("motion_required_classes") or [])
+        min_pixels = max(0.0, float(self.config.get("motion_min_pixels", 12.0)))
+        for key in self._activity_hits:
+            if key[0] == camera_id and key[1] not in best_by_label:
+                self._activity_hits[key] = max(0, self._activity_hits[key] - 1)
+        active = False
+        for label, best in best_by_label.items():
+            key = (camera_id, label)
+            if label in motion_required and not self._has_required_motion(
+                    key, best, min_pixels, self._activity_box):
+                self._activity_hits[key] = 0
+                continue
+            # Limited, so that a long visit does not outweigh later empty pictures.
+            self._activity_hits[key] = min(stable_frames, self._activity_hits.get(key, 0) + 1)
+            active = active or self._activity_hits[key] >= stable_frames
+        return active
+
+    def _forget_activity(self, camera_id: int):
+        for state in (self._activity_hits, self._activity_box):
+            for key in [key for key in state if key[0] == camera_id]:
+                del state[key]
 
     def _decay_stable_hits(self, camera_id: int):
         for key in list(self._stable_hits.keys()):
@@ -551,11 +598,13 @@ class DetectionCore:
             if key[0] == camera_id and key[1] != active_label:
                 self._stable_hits[key] = 0
 
-    def _has_required_motion(self, key: tuple[int, str], detection: dict[str, Any], min_pixels: float) -> bool:
+    def _has_required_motion(self, key: tuple[int, str], detection: dict[str, Any], min_pixels: float,
+                             boxes: dict[tuple[int, str], tuple[float, float]] | None = None) -> bool:
+        boxes = self._last_motion_box if boxes is None else boxes
         x1, y1, x2, y2 = detection["box"]
         center = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
-        previous = self._last_motion_box.get(key)
-        self._last_motion_box[key] = center
+        previous = boxes.get(key)
+        boxes[key] = center
         if previous is None:
             return False
         return math.hypot(center[0] - previous[0], center[1] - previous[1]) >= min_pixels
