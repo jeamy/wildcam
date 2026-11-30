@@ -76,6 +76,7 @@ HALVES = {"full": 0, "upper": 1, "lower": 2}
 JPEG_QUALITY = {"low": 50, "medium": 70, "high": 85}
 FILE_KINDS = {"recordings": "", "snapshots": "snapshots", "events": "events"}
 FILE_SUFFIXES = (".avi", ".mp4", ".jpg")
+MAX_FILES = 500  # listed per folder, and deleted at once
 
 
 def safe_name(value) -> str:
@@ -614,7 +615,7 @@ class Manager:
                     info = entry.stat(follow_symlinks=False)
                     entries.append({"name": entry.name, "size": info.st_size, "time": int(info.st_mtime)})
         entries.sort(key=lambda e: e["time"], reverse=True)
-        return entries[:500]
+        return entries[:MAX_FILES]
 
     def file_path(self, kind: str, name: str) -> Path:
         if kind not in FILE_KINDS or name != os.path.basename(name) or name.startswith(".") \
@@ -624,6 +625,34 @@ class Manager:
         if path.is_symlink() or not path.is_file():
             raise LookupError("Unknown file")
         return path
+
+    async def delete_files(self, kind: str, names) -> dict:
+        if kind not in FILE_KINDS:
+            raise LookupError("Unknown folder")
+        if not isinstance(names, list) or not 0 < len(names) <= MAX_FILES \
+                or not all(isinstance(name, str) for name in names):
+            raise ValueError("Invalid file list")
+        return await self.run_job(self._delete_files, kind, names, list(self.threads.values()))
+
+    def _delete_files(self, kind: str, names: list[str], threads: list) -> dict:
+        """Runs in a job thread. Deleting an open file would work, but lose the
+        recording, so those are left alone."""
+        writing = {os.path.realpath(name) for thread in threads for name in thread.files_being_written()}
+        result: dict[str, list[str]] = {"deleted": [], "busy": [], "failed": []}
+        for name in dict.fromkeys(names):
+            try:
+                path = self.file_path(kind, name)
+                if os.path.realpath(path) in writing:
+                    result["busy"].append(name)
+                    continue
+                path.unlink()
+                result["deleted"].append(name)
+            except (LookupError, FileNotFoundError):
+                continue  # already gone, or not one of our files
+            except (OSError, ValueError) as exc:
+                print(f"could not delete a file: {type(exc).__name__}", flush=True)
+                result["failed"].append(name)
+        return result
 
     # -------------------------------------------------------------- detection
 

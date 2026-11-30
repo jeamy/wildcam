@@ -286,6 +286,11 @@ async def files(request):
     return web.json_response({"files": await manager.run_job(manager.list_files, kind)})
 
 
+async def delete_files(request):
+    names = (await body(request))["names"]
+    return web.json_response(await request.app[MANAGER].delete_files(request.match_info["kind"], names))
+
+
 async def download(request):
     path = request.app[MANAGER].file_path(request.match_info["kind"], request.match_info["name"])
     response = web.FileResponse(path)
@@ -383,6 +388,7 @@ def create_app(data_dir: Path, recordings_dir: Path) -> web.Application:
         web.get("/api/scan", scan_network), web.post("/api/scan", scan_start),
         web.delete("/api/scan", scan_stop), web.post("/api/scan/add", scan_add),
         web.get("/api/files/{kind}", files), web.get("/api/files/{kind}/{name}", download),
+        web.post("/api/files/{kind}/delete", delete_files),
         web.static("/static", STATIC),
     ])
     return app

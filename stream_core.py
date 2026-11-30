@@ -60,6 +60,7 @@ class CameraStreamCore:
         self._event_clip_filename = None
         self._event_clip_until = 0.0
         self._event_clip_started = 0.0
+        self._recording_filename = None
         self._writer_lock = threading.Lock()
         self._buffer_lock = threading.Lock()
         self._frame_buffer = deque()
@@ -403,9 +404,18 @@ class CameraStreamCore:
                 return None
 
             self.video_writer = vw
+            self._recording_filename = filename
             self.recording = True
             return filename
         return None
+
+    def files_being_written(self) -> list[str]:
+        """Recording and event clip that are still open. Waits for a file that is
+        being started right now, because its writer holds the lock."""
+        with self._writer_lock:
+            files = [self._recording_filename if self.video_writer is not None else None,
+                     self._event_clip_filename if self.event_writer is not None else None]
+        return [name for name in files if name]
 
     def start_event_clip(
         self,

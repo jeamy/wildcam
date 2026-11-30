@@ -65,6 +65,9 @@ class FakeThread(threading.Thread):
     def stop_recording(self):
         self.recording = False
 
+    def files_being_written(self):
+        return getattr(self, "writing", [])
+
     def set_prebuffer_seconds(self, seconds):
         self.prebuffer = seconds
 
@@ -388,6 +391,50 @@ class ManagerTests(ServiceCase):
             with self.assertRaises(LookupError):
                 self.manager.file_path(kind, name)
 
+    async def test_delete_files(self):
+        for name in ("a.avi", "b.avi", "open.avi", "keep.avi", "notes.txt"):
+            (self.recordings / name).write_bytes(b"x")
+        (self.recordings / "snapshots" / "a.avi").write_bytes(b"x")
+        (self.recordings / "folder.avi").mkdir()
+        (self.data / "secret.jpg").write_bytes(b"x")
+        (self.recordings / "link.jpg").symlink_to(self.data / "secret.jpg")
+        self.watch(1)
+        self.manager.threads[1].writing = [str(self.recordings / "open.avi")]
+        result = await self.manager.delete_files("recordings", [
+            "a.avi", "a.avi", "b.avi", "open.avi", "gone.avi", "notes.txt", "folder.avi", "link.jpg",
+            "../data/secret.jpg", "snapshots/a.avi", "..", ""])
+        self.assertEqual(result, {"deleted": ["a.avi", "b.avi"], "busy": ["open.avi"], "failed": []})
+        self.assertEqual({path.name for path in self.recordings.iterdir()} - {"snapshots", "events"},
+                         {"open.avi", "keep.avi", "notes.txt", "folder.avi", "link.jpg"})
+        self.assertTrue((self.data / "secret.jpg").exists())
+        self.assertTrue((self.recordings / "snapshots" / "a.avi").exists())
+        with patch.object(Path, "unlink", side_effect=PermissionError):
+            result = await self.manager.delete_files("recordings", ["keep.avi"])
+        self.assertEqual(result, {"deleted": [], "busy": [], "failed": ["keep.avi"]})
+        with self.assertRaises(LookupError):
+            await self.manager.delete_files("other", ["keep.avi"])
+        for bad in ([], "keep.avi", [1], None, ["keep.avi"] * 501):
+            with self.assertRaises(ValueError):
+                await self.manager.delete_files("recordings", bad)
+        self.assertTrue((self.recordings / "keep.avi").exists())
+
+    async def test_open_recordings_and_clips_are_known(self):
+        from stream_core import CameraStreamCore
+        core = CameraStreamCore()
+        core._init_stream(1, "rtsp://192.0.2.1/live", "", False, 0.0)
+        self.assertEqual(core.files_being_written(), [])
+        core.cap = MagicMock()
+        core.cap.get.return_value = 25
+        with patch("stream_core.cv2.VideoWriter") as writer:
+            writer.return_value.isOpened.return_value = True
+            recording = core.start_recording(str(self.recordings))
+            clip = core.start_event_clip(str(self.recordings / "events"), "person")
+            self.assertEqual(core.files_being_written(), [recording, clip])
+            core.stop_recording()
+            self.assertEqual(core.files_being_written(), [clip])
+            core._release_event_writer_locked()
+        self.assertEqual(core.files_being_written(), [])
+
     async def test_add_reorder_remove(self):
         added = self.manager.add_camera({"name": "New", "connection": {
             "type": "rtsp", "host": "192.168.1.20", "port": 554, "username": "u", "password": "p", "path": "x"}})
@@ -534,6 +581,19 @@ class HttpTests(ServiceCase):
         self.assertEqual(ok.status, 200)
         self.assertEqual((await self.http.get("/api/settings")).status, 401)
         self.assertEqual((await self.post("/api/login", {"password": "a new password"})).status, 200)
+
+    async def test_delete_needs_a_session_and_the_own_origin(self):
+        (self.recordings / "a.avi").write_bytes(b"x")
+        path, data = "/api/files/recordings/delete", {"names": ["a.avi"]}
+        self.assertEqual((await self.post(path, data)).status, 401)
+        await self.login()
+        self.assertEqual((await self.post(path, data, Origin="https://evil.example")).status, 403)
+        self.assertEqual((await self.post(path)).status, 400)
+        self.assertEqual((await self.post("/api/files/other/delete", data)).status, 404)
+        self.assertTrue((self.recordings / "a.avi").exists())
+        response = await self.post(path, data)
+        self.assertEqual(await response.json(), {"deleted": ["a.avi"], "busy": [], "failed": []})
+        self.assertFalse((self.recordings / "a.avi").exists())
 
     async def test_download(self):
         await self.login()

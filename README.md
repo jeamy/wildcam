@@ -777,6 +777,8 @@ without a release. Builds: [GitHub releases](https://github.com/jeamy/wildcam/re
 
 #### 2026-11-30
 
+- New: files can be selected and deleted on the *Files* tab in the browser. Files
+  still being recorded are kept.
 - Changed: a camera visible in the large view gets no second picture in the
   camera list, however it was selected. In the browser this also saves data.
 - New: a blinking red frame around a camera while AI detection sees something, in

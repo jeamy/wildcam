@@ -910,17 +910,74 @@ async function renderConfig() {
 
 let fileKind = "recordings";
 
+const selectedFiles = new Set();  // names in the folder shown
+let deleting = false;
+
+function updateDelete() {
+  const count = selectedFiles.size;
+  const button = $("#files-delete");
+  button.disabled = deleting || count === 0;
+  button.textContent = count ? tr("web.delete_count", { count }) : tr("web.delete");
+}
+
+async function deleteFiles() {
+  const kind = fileKind;
+  const names = [...selectedFiles];
+  if (deleting || !names.length || !(await ask(tr("web.confirm_delete", { count: names.length })))) return;
+  deleting = true;
+  updateDelete();
+  try {
+    const { deleted, busy, failed } = await api("POST", `/api/files/${kind}/delete`, { names });
+    const parts = [tr("web.deleted", { count: deleted.length })];
+    if (busy.length) parts.push(tr("web.delete_busy", { count: busy.length }));
+    if (failed.length) parts.push(tr("web.delete_failed", { count: failed.length }));
+    notice(parts.join(" "), busy.length + failed.length > 0);
+  } finally {
+    deleting = false;
+    updateDelete();
+  }
+  await renderFiles();
+}
+
 async function renderFiles() {
   const kind = fileKind;
   const { files } = await api("GET", `/api/files/${kind}`);
   if (kind !== fileKind) return;
+  const names = new Set(files.map((file) => file.name));
+  for (const name of selectedFiles) if (!names.has(name)) selectedFiles.delete(name);
+  const boxes = new Map();
+  const mark = (name, on) => {
+    boxes.get(name).checked = on;
+    if (on) selectedFiles.add(name);
+    else selectedFiles.delete(name);
+  };
+  const all = el("input", { type: "checkbox", id: "files-all", onchange: () => {
+    for (const name of boxes.keys()) mark(name, all.checked);
+    update();
+  } });
+  const update = () => {
+    all.checked = boxes.size > 0 && selectedFiles.size === boxes.size;
+    all.indeterminate = selectedFiles.size > 0 && !all.checked;
+    updateDelete();
+  };
+  for (const name of names) {
+    const box = el("input", { type: "checkbox", checked: selectedFiles.has(name),
+      ariaLabel: tr("web.select_file", { name }), onchange: () => { mark(name, box.checked); update(); } });
+    boxes.set(name, box);
+  }
   const rows = files.map((file) => el("tr", {},
+    el("td", { className: "select" }, boxes.get(file.name)),
     el("td", {}, el("a", { href: `/api/files/${kind}/${encodeURIComponent(file.name)}`,
       target: file.name.endsWith(".jpg") ? "_blank" : "", rel: "noopener" }, file.name)),
     el("td", { className: "number" }, `${(file.size / 1048576).toFixed(1)} MB`),
     el("td", { className: "number" }, new Date(file.time * 1000).toLocaleString(document.documentElement.lang))));
-  $("#files").replaceChildren(rows.length ? el("table", {}, el("tbody", {}, ...rows))
+  $("#files").replaceChildren(rows.length
+    ? el("table", {},
+      el("thead", {}, el("tr", {}, el("th", { className: "select" }, all),
+        el("th", { colSpan: 3 }, el("label", { htmlFor: "files-all" }, tr("web.select_all"))))),
+      el("tbody", {}, ...rows))
     : el("p", {}, tr("web.no_files")));
+  update();
 }
 
 // ------------------------------------------------------------------ start
@@ -948,8 +1005,16 @@ async function main() {
     if (event.target.dataset.tab) openTab(event.target.dataset.tab);
   });
   $("#file-kinds").addEventListener("click", (event) => {
+    if (event.target.id === "files-delete") {
+      attempt(deleteFiles);
+      return;
+    }
     if (event.target.dataset.kind) {
       fileKind = event.target.dataset.kind;
+      // Nothing of the old folder may stay selected for the new one.
+      selectedFiles.clear();
+      $("#files").replaceChildren();
+      updateDelete();
       for (const button of document.querySelectorAll("[data-kind]")) {
         button.classList.toggle("active", button.dataset.kind === fileKind);
       }

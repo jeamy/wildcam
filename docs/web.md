@@ -95,8 +95,9 @@ other.
 ### Differences from the desktop app
 
 - The storage folder is set by `WILDCAM_RECORDINGS`, not on the page. Files are
-  listed and downloaded on the *Files* tab (the newest 500 per folder). As in
-  the desktop app, recordings are MJPG/AVI, which browsers do not play: download
+  listed and downloaded on the *Files* tab (the newest 500 per folder). Ticked
+  files can be deleted there for good, after a confirmation. A file that is still
+  being recorded is kept. As in the desktop app, recordings are MJPG/AVI, which browsers do not play: download
   them and use a player such as VLC. There is no audio.
 - Open previews, image quality and the PTZ pad are remembered per browser. Camera
   order, language and settings are shared.
