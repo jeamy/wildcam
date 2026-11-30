@@ -216,18 +216,18 @@ class IntegrationTests(unittest.TestCase):
         dialog.close()
 
     def test_discovery_identifies_only_protocol_confirmed_camera(self):
-        from discovery import identify_host
-        with patch('discovery.discover_v380', return_value={'device_id': 123, 'port': 8800, 'mac': 'aa'}):
+        from discovery_core import identify_host
+        with patch('discovery_core.discover_v380', return_value={'device_id': 123, 'port': 8800, 'mac': 'aa'}):
             found = identify_host('192.0.2.1', [8800], None, 'admin', 'test-only')
         self.assertEqual(parse_v380_url(found['stream_uri'])['device_id'], 123)
         self.assertEqual(found['manufacturer'], 'Macrovideo')
-        with patch('discovery.discover_v380', return_value=None):
+        with patch('discovery_core.discover_v380', return_value=None):
             self.assertIsNone(identify_host('192.0.2.1', [8800], None))
 
     def test_permanent_url_error_does_not_retry_camera_thread(self):
         from stream import CameraThread
         thread = CameraThread(1, URL)
-        with patch('stream.V380Bridge', side_effect=V380Error('Invalid credentials', permanent=True)) as bridge:
+        with patch('stream_core.V380Bridge', side_effect=V380Error('Invalid credentials', permanent=True)) as bridge:
             thread.run()
         self.assertEqual(bridge.call_count, 1)
         self.assertFalse(thread.running)
@@ -280,6 +280,7 @@ class IntegrationTests(unittest.TestCase):
 
     def test_asleep_camera_retries_slowly_with_wake_hint(self):
         import stream
+        import stream_core
         from i18n import tr
         thread = stream.CameraThread(1, URL)
         bridge = MagicMock(url='tcp://127.0.0.1:9', error='Camera not reachable (asleep?)',
@@ -292,17 +293,18 @@ class IntegrationTests(unittest.TestCase):
         def wait(seconds):
             waits.append(seconds)
             thread.running = False
-        with patch('stream.V380Bridge', return_value=bridge), \
+        with patch('stream_core.V380Bridge', return_value=bridge), \
                 patch.object(thread, '_open_capture', return_value=cap), \
                 patch.object(thread, '_wait_before_reconnect', side_effect=wait):
             thread.run()
-        self.assertEqual(waits, [stream.V380_ASLEEP_RETRY_SECONDS])
+        self.assertEqual(waits, [stream_core.V380_ASLEEP_RETRY_SECONDS])
         self.assertIn(tr('camera.v380.asleep'), statuses)
         self.assertNotIn(tr('camera.preview.retrying'), statuses)
 
     def test_reconnect_is_fast_only_after_a_session_that_streamed(self):
         import stream
-        for frames, expected in ((5, stream.V380_FAST_RECONNECT_SECONDS), (0, 5)):
+        import stream_core
+        for frames, expected in ((5, stream_core.V380_FAST_RECONNECT_SECONDS), (0, 5)):
             thread = stream.CameraThread(1, URL)
             waits = []
 
@@ -313,7 +315,7 @@ class IntegrationTests(unittest.TestCase):
             def wait(seconds):
                 waits.append(seconds)
                 thread.running = False
-            with patch('stream.V380_SLEEP_STALL_WINDOW', 0), \
+            with patch('stream_core.V380_SLEEP_STALL_WINDOW', 0), \
                     patch.object(thread, '_connect_and_stream', side_effect=session), \
                     patch.object(thread, '_wait_before_reconnect', side_effect=wait):
                 thread.run()

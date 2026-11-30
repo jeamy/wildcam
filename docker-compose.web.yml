@@ -1,0 +1,46 @@
+# WildCam in the browser, port 8099. Start with ./start_web.sh (docs/web.md).
+# A project of its own: it never touches the ReolinkProxy of docker-compose.yml.
+name: wildcam-web
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      network: host
+    image: wildcam-web:local
+    container_name: wildcam-web
+    # Host network: ReolinkProxy is reached on localhost (8554, 8002), and camera
+    # discovery needs broadcast and multicast in the LAN. The service itself
+    # listens on WILDCAM_PORT, so there is no "ports:" section.
+    network_mode: host
+    user: "${WILDCAM_UID:-1000}:${WILDCAM_GID:-1000}"
+    environment:
+      - WILDCAM_BIND=${WILDCAM_BIND:-0.0.0.0}
+      - WILDCAM_PORT=${WILDCAM_PORT:-8099}
+      - WILDCAM_SOURCE_URL=${WILDCAM_SOURCE_URL:-https://github.com/jeamy/wildcam}
+      - TZ=${TZ:-Europe/Vienna}
+    volumes:
+      - ${WILDCAM_DATA_DIR:-./web-data}:/data
+      - ${WILDCAM_RECORDINGS:-./web-data/recordings}:/recordings
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; b=os.environ['WILDCAM_BIND']; h='127.0.0.1' if b=='0.0.0.0' else b; u.urlopen('http://%s:%s/healthz' % (h, os.environ['WILDCAM_PORT']), timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

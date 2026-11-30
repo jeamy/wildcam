@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WildCam</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <nav id="tabs">
+    <button data-tab="cameras" data-text="tab.cameras" class="active"></button>
+    <button data-tab="config" data-text="tab.config"></button>
+    <button data-tab="files" data-text="web.files"></button>
+  </nav>
+  <span id="stats" data-title="tooltip.stats"></span>
+  <span id="count"></span>
+  <button id="logout" data-text="web.logout"></button>
+</header>
+<p id="offline" class="error" data-text="web.disconnected" hidden></p>
+
+<main id="tab-cameras">
+  <div class="toolbar">
+    <button id="start-all" data-text="btn.start_all"></button>
+    <button id="stop-all" data-text="btn.stop_all"></button>
+    <button id="record-all" data-text="btn.record_all"></button>
+    <label><span data-text="web.quality"></span>
+      <select id="quality">
+        <option value="low" data-text="web.low"></option>
+        <option value="medium" data-text="web.medium"></option>
+        <option value="high" data-text="web.high"></option>
+      </select></label>
+  </div>
+  <div class="split">
+    <aside id="list"></aside>
+    <section id="tiles"></section>
+  </div>
+</main>
+
+<main id="tab-config" hidden></main>
+
+<main id="tab-files" hidden>
+  <div class="toolbar" id="file-kinds">
+    <button data-kind="recordings" data-text="web.recordings" class="active"></button>
+    <button data-kind="snapshots" data-text="web.snapshots"></button>
+    <button data-kind="events" data-text="web.events"></button>
+    <button id="files-refresh" data-text="web.refresh"></button>
+  </div>
+  <div id="files"></div>
+</main>
+
+<footer><span id="notice" role="status"></span><a id="source" target="_blank" rel="noopener noreferrer" data-text="web.source"></a></footer>
+<dialog id="dialog"></dialog>
+</body>
+</html>

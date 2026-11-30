@@ -1,14 +1,9 @@
 from PyQt6.QtCore import QEvent, QRect, Qt, pyqtSignal
 from PyQt6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
+from camera_entries import has_split_lenses  # noqa: F401 - re-exported
 from i18n import tr
-from v380 import is_v380_url
 from widgets import PreviewLabel, PtzPad, letterbox_rgb, rgb_to_pixmap, zoom_crop
-
-
-def has_split_lenses(camera):
-    return bool(camera and is_v380_url(camera.get('url', ''))
-                and str(camera.get('model', '')).upper() == 'D57')
 
 
 class LensView(QWidget):

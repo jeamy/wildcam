@@ -79,6 +79,18 @@ pip install -r requirements-detection.txt
 environment exists, it creates `.venv`; before starting WildCam it runs
 `python3 -m pip install -r requirements.txt` so missing packages are installed.
 
+## Run in the browser (Docker)
+
+```bash
+./start_web.sh
+```
+
+This starts the web service in a Docker container on port **8099**
+(<http://localhost:8099>, first password in `web-data/initial-password.txt`).
+It offers live pictures, zoom, PTZ, recording, snapshots, AI detection,
+discovery and settings in the browser, with its own copy of the camera list.
+See [WildCam in the browser](docs/web.md), also for production behind nginx.
+
 ## Configure Cameras
 
 ### Reolink cameras: recommended setup

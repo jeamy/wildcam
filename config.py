@@ -5,7 +5,7 @@ import sys
 
 from camera_utils import normalize_reolinkproxy_camera
 from v380 import normalize_v380_ptz
-from detection import DEFAULT_DETECTION_CONFIG, _app_data_dir
+from detection_core import DEFAULT_DETECTION_CONFIG, _app_data_dir
 from notifications import DEFAULT_EMAIL_CONFIG
 
 

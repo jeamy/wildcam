@@ -37,14 +37,13 @@ from datetime import datetime
 import time
 
 from camera_utils import (
-    _build_rtsp_url,
     _is_battery_camera,
     find_matching_camera,
     is_proxy_stream_url,
     is_reolink_camera,
     normalize_reolinkproxy_camera,
-    with_credentials,
 )
+from camera_entries import discovered_camera_entry, event_clip_timing, is_battery_entry, manual_camera_entry
 from config import CONFIG_PATH, DEFAULT_RECORDING_PATH, config_payload, load_config_data, save_config_data, snapshot_path_for
 from detection import DEFAULT_DETECTION_CONFIG, DetectionWorker, default_model_dir, prepare_model_path
 from dialogs import CameraDiscoveryDialog, CameraEditDialog
@@ -53,7 +52,6 @@ from lens_view import LensView, has_split_lenses
 from notifications import DEFAULT_EMAIL_CONFIG, send_detection_email
 from proxy_status import check_proxy_streams
 from netvue import is_netvue_url
-from v380 import is_v380_url
 from reolinkproxy_manager import ProxyConfigError, generate_proxy_files
 from ptz import PtzController, backend_for_camera, camera_has_ptz, detect_ptz, needs_ptz_detection
 from stream import CameraThread
@@ -917,57 +915,10 @@ class MainWindow(QMainWindow):
         self._get_or_create_camera_widget(camera_entry)
 
     def _build_discovered_camera_entry(self, camera_info: dict, username: str, password: str) -> dict:
-        ports = camera_info.get('ports', [])
-        is_reolink = (camera_info.get('manufacturer') or '').lower() == 'reolink'
-        if is_netvue_url(camera_info.get('stream_uri', '')) or is_v380_url(camera_info.get('stream_uri', '')):
-            # Proprietary URLs already contain their protocol-specific fields.
-            url = camera_info['stream_uri']
-        elif camera_info.get('stream_uri'):
-            # Exact RTSP URL reported by the camera via ONVIF GetStreamUri.
-            url = with_credentials(camera_info['stream_uri'], username, password)
-        else:
-            if 554 in ports:
-                port = 554
-            elif 8554 in ports:
-                port = 8554
-            elif is_reolink and 9000 in ports:
-                # Battery/WLAN Reolink without RTSP -> normalized to ReolinkProxy below.
-                port = 9000
-            else:
-                port = 554
-            url = _build_rtsp_url(
-                host=camera_info['ip'],
-                port=port,
-                username=username,
-                password=password,
-                path="h264Preview_01_main" if is_reolink else "",
-            )
-        camera_entry = {
-            'id': self._allocate_camera_id(),
-            'url': url,
-            'name': camera_info['name'],
-            'uid': camera_info.get('uid', ''),
-            'model': camera_info.get('model', ''),
-            'manufacturer': camera_info.get('manufacturer', ''),
-            'detection_enabled': False,
-        }
-        if camera_info.get('mac'):
-            camera_entry['mac'] = camera_info['mac']
-        normalize_reolinkproxy_camera(camera_entry, username=username, password=password)
-        return camera_entry
+        return discovered_camera_entry(self._allocate_camera_id(), camera_info, username, password)
 
     def _build_manual_camera_entry(self, url: str, name: str, uid: str) -> dict:
-        camera_id = self._allocate_camera_id()
-        camera_entry = {
-            'id': camera_id,
-            'url': url,
-            'name': name if name else tr("camera.default_name.id", id=camera_id),
-            'uid': uid,
-            'model': '',
-            'detection_enabled': False,
-        }
-        normalize_reolinkproxy_camera(camera_entry)
-        return camera_entry
+        return manual_camera_entry(self._allocate_camera_id(), url, name, uid)
 
     def _normalize_edited_camera_data(self, camera_data: dict, updated_data: dict) -> dict:
         normalized = dict(updated_data)
@@ -996,9 +947,7 @@ class MainWindow(QMainWindow):
 
     def _event_clip_timing(self) -> tuple[float, float, float]:
         """(clip, pre, post) seconds for detection event clips."""
-        clip_seconds = min(180.0, max(1.0, float(self.detection_config.get("event_clip_seconds", 30))))
-        pre_seconds = min(clip_seconds - 1.0, max(0.0, float(self.detection_config.get("pre_event_seconds", 8))))
-        return clip_seconds, pre_seconds, max(1.0, clip_seconds - pre_seconds)
+        return event_clip_timing(self.detection_config)
 
     def _prebuffer_seconds(self, camera_id) -> float:
         """Pre-event buffer only for cameras with detection enabled."""
@@ -1322,10 +1271,7 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _is_battery_entry(camera: dict) -> bool:
-        proxy = camera.get('proxy') or {}
-        if proxy.get('type') == 'reolinkproxy' and proxy.get('battery'):
-            return True
-        return _is_battery_camera(camera.get('model', ''), camera.get('name', ''))
+        return is_battery_entry(camera)
 
     def add_camera(self):
         """Kamera hinzufügen"""

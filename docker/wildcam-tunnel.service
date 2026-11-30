@@ -1,0 +1,22 @@
+# User unit on the machine at home that runs the container (docs/web.md):
+# port 8099 on big (loopback only) leads to the container here.
+#   cp docker/wildcam-tunnel.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now wildcam-tunnel
+#   loginctl enable-linger        # keeps it running without a login
+# "big" is the host from ~/.ssh/config; its key must work without a passphrase prompt.
+#
+# sshd on big does not notice a dead connection by itself (ClientAliveInterval 0)
+# and would keep the port taken, so the tunnel could not come back. Therefore this
+# side sends a line every 15 seconds; after 60 seconds without one the command on
+# big ends its own SSH session ($PPID) and frees the port. It needs bash there.
+[Unit]
+Description=SSH tunnel for WildCam (big 127.0.0.1:8099 -> here 127.0.0.1:8099)
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/bin/bash -c 'while echo alive; do sleep 15; done | exec /usr/bin/ssh -T -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o BatchMode=yes -R 127.0.0.1:8099:127.0.0.1:8099 big "while read -r -t 60 line; do :; done; kill \\$$PPID"'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

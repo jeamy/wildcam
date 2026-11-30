@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WildCam</title>
+<link rel="icon" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/login.js" defer></script>
+</head>
+<body class="login">
+<form id="login">
+  <h1>WildCam</h1>
+  <input type="text" name="username" value="wildcam" autocomplete="username" hidden>
+  <label><span id="label">Passwort</span>
+    <input id="password" type="password" autocomplete="current-password" required autofocus></label>
+  <button class="primary" id="submit">Anmelden</button>
+  <p id="error" class="error" role="alert"></p>
+</form>
+</body>
+</html>

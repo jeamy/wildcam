@@ -217,7 +217,7 @@ def _reolink_ptz_ability(host: str, username: str, password: str) -> bool | None
 
 
 def _onvif_ptz(host: str, username: str, password: str) -> tuple[bool, str] | None:
-    from discovery import scan_host  # local import: discovery imports PyQt
+    from discovery_core import scan_host
 
     open_ports = scan_host(host, ONVIF_PORTS, timeout=1.5)
     device_url = find_onvif_service(host, None, open_ports)
@@ -301,6 +301,11 @@ class PtzController:
                 except queue.Empty:
                     break
             if None in items:
+                if ("stop", None) in items:  # a queued stop must still reach the camera
+                    try:
+                        self.backend.stop()
+                    except Exception:
+                        pass
                 close = getattr(self.backend, 'close', None)
                 if close is not None:
                     try:

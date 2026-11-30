@@ -5,6 +5,10 @@ camera_config.json.*
 reolinkproxy.env.*
 reolinkproxy.env
 
+# Web service: cameras, password, recordings, local settings
+web-data/
+web.env
+
 __pycache__/
 *.py[cod]
 

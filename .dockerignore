@@ -1,0 +1,9 @@
+# Only what the image needs. camera_config.json, reolinkproxy.env and web-data
+# contain passwords and must never get into a build.
+*
+!*.py
+!requirements-web.txt
+!LICENSE
+!web
+**/__pycache__
+**/*.pyc
