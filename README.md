@@ -751,3 +751,103 @@ workflow*) with a tag (e.g. `v1.0.0`) and a source ref (default `master`). It
 creates or moves the tag, builds Linux (zip + AppImage), Windows, macOS Intel
 and macOS Apple Silicon with the scripts above, and attaches the archives to
 the GitHub release for that tag.
+
+## Changelog
+
+Dates are those of the tagged commits, or of the commits themselves for changes
+without a release. Builds: [GitHub releases](https://github.com/jeamy/wildcam/releases).
+
+### Unreleased
+
+#### 2026-11-30
+
+- **New: WildCam in the browser.** A Docker container on port 8099 with sign-in,
+  live pictures, zoom, PTZ, recording, snapshots, file downloads, AI detection
+  with email alerts, discovery and settings, in German and English
+  (see [docs/web.md](docs/web.md)).
+- Each camera is opened once for all browser viewers. Its stream stops 30 s after
+  the last viewer unless it is being recorded or AI detection is on.
+- `start_web.sh` copies the desktop app's `camera_config.json` once, with AI
+  detection and email alerts switched off. After that the two are separate.
+- Templates for public access: an nginx site and an SSH tunnel as a systemd user
+  service that reconnects by itself. `tunnel.sh` starts, stops, restarts and
+  checks the tunnel.
+- Changed: the desktop app and the web service share the code for streams,
+  detection and discovery.
+- Fixed: stopping a stream right after starting it could have no effect.
+- Fixed: closing the PTZ control could drop a pending stop command.
+
+#### 2026-11-16
+
+- **New: V380/Macrovideo cameras (D57)** over the local network, with video and PTZ.
+- New: the two D57 lenses are separate tiles in the preview grid, each with its own
+  zoom. The PTZ pad is on the lower lens and only shows while its tile is expanded.
+- New: when the battery-powered D57 sleeps, WildCam shows a hint to wake it with the
+  V380 Pro app and retries every 15 s. After a drop in a session that streamed for
+  at least 20 s, it reconnects after 1 s.
+- New: mouse wheel zoom in every preview tile.
+- Removed: tooltips on the preview tiles.
+- Fixed: when a Netvue camera changes its local key, WildCam fetches the new one
+  through local discovery.
+
+#### 2026-11-06
+
+- New: memory, network, received data and frame rate in the toolbar.
+- New: window position, size and maximized state are restored.
+
+### v0.1.1 (2026-11-06)
+
+- **New: Netvue cameras** (e.g. Orb Mini) over their local protocol, including
+  auto-discovery.
+- New: YOLO26 detection models. New configurations use `yolo26n.pt`; existing ones
+  keep their model. An older Ultralytics version is upgraded automatically.
+- Changed: model weights are downloaded straight into the model folder.
+
+### v0.1.0 (2026-11-05)
+
+- **New: PTZ control** in the large preview, over ONVIF or the Reolink HTTP API. PTZ
+  support is detected automatically and can be set by hand.
+- New: the app can generate the ReolinkProxy configuration.
+- New: ReolinkProxy status for idle proxy cameras, without waking them.
+- Changed: auto-discovery rewritten with ONVIF, the Reolink HTTP API and a parallel
+  port scan. Results are matched against the configured cameras.
+- Changed: on macOS, the configuration is stored in
+  `~/Library/Application Support/WildCam`. An existing configuration in the working
+  directory is copied once.
+- Fixed: passwords were URL-encoded twice in the edit dialog and the path fallback.
+- Fixed: the macOS build failed on duplicate Qt frameworks.
+
+### v0.0.9 (2026-06-12)
+
+- Changed: the AI packages are no longer bundled. They are installed on first use,
+  with CPU-only PyTorch by default on Linux.
+
+### v0.0.8 (2026-06-02)
+
+- **New: object detection with YOLO**, with snapshots, event clips and email alerts.
+
+### v0.0.6 (2026-05-31)
+
+- Changed: longer timeouts and a lower preview frame rate for ReolinkProxy streams.
+
+### v0.0.5 (2026-05-27)
+
+- Changed: ReolinkProxy replaces Neolink for Reolink Wi-Fi and battery cameras.
+- Changed: code refactored.
+
+### v0.0.3 and v0.0.4 (2026-03-27)
+
+- New: select an area of the picture to zoom in, and double-click zoom.
+- New: GitHub Actions builds and a macOS build script. The Linux and Windows build
+  scripts were updated.
+
+### v0.0.2 (2026-01-16)
+
+- New: view several cameras at once.
+- New: find and stream Reolink Wi-Fi cameras through Neolink.
+- Changed: user interface and camera search.
+
+### v0.0.1 (2026-01-04)
+
+- First release: PyQt6 viewer for several RTSP cameras with auto-discovery,
+  recording, snapshots and a German/English user interface.

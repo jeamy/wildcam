@@ -116,9 +116,14 @@ its upload speed limits the pictures.
 
 1. **At home:** start the container and choose a strong password. If only the
    tunnel should reach the service, set `WILDCAM_BIND=127.0.0.1`.
-2. **At home:** install the tunnel `docker/wildcam-tunnel.service` (commands at
-   the top of the file). Check on the server:
-   `curl http://127.0.0.1:8099/healthz`. sshd there must allow TCP forwarding.
+2. **At home:** `./tunnel.sh start` installs the tunnel
+   `docker/wildcam-tunnel.service` if needed, starts it now and at every boot, and
+   checks from the server that WildCam answers. sshd there must allow TCP
+   forwarding. `loginctl enable-linger` keeps the tunnel running without a login.
+   `./tunnel.sh stop` takes WildCam off the internet, also after a reboot; the
+   service here keeps running. There are also `restart` and `status`. For another
+   server or port, change the unit and `SERVER`/`URL` in `tunnel.sh`. An
+   installed unit is never overwritten.
    After a connection loss the tunnel comes back by itself; the server frees the
    port after about a minute.
 3. **On the server:** point the DNS name there, then set up

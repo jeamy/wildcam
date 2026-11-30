@@ -1,5 +1,6 @@
 # User unit on the machine at home that runs the container (docs/web.md):
 # port 8099 on big (loopback only) leads to the container here.
+# ./tunnel.sh start|stop|restart|status does this and more; by hand:
 #   cp docker/wildcam-tunnel.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now wildcam-tunnel
 #   loginctl enable-linger        # keeps it running without a login
